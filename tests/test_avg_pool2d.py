@@ -152,3 +152,24 @@ def test_avg_pool2d_backward(
     )
 
     utils.gems_assert_close(res_inp_grad, ref_inp_grad, dtype)
+
+
+@pytest.mark.avg_pool2d
+def test_avg_pool2d_ceil_mode_rectangular_divisors():
+    # Use distinct multiples of 36 so both divisors give exact FP16 results.
+    planes = torch.arange(1, 7, dtype=torch.float32).reshape(2, 3, 1, 1)
+    inp = (36 * planes).expand(2, 3, 5, 7).contiguous()
+    out = flag_gems.avg_pool2d(
+        inp.to(device=flag_gems.device, dtype=torch.float16),
+        kernel_size=(3, 4),
+        stride=(2, 3),
+        padding=(1, 1),
+        ceil_mode=True,
+        count_include_pad=True,
+    )
+
+    # The windows cover [2, 3, 2] input rows and [3, 4, 2] input columns.
+    # Only the last column extends past the padding, so divide by 9 there
+    # and by 12 elsewhere.
+    expected = planes * torch.tensor([[18, 24, 16], [27, 36, 24], [18, 24, 16]])
+    torch.testing.assert_close(out.cpu(), expected.half(), rtol=0, atol=0)
